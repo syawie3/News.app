@@ -1,30 +1,79 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:news_app/main.dart';
+import 'package:news_app/models/article.dart';
+import 'package:news_app/services/news_service.dart';
+
+class _FakeNewsService extends NewsService {
+  @override
+  Future<List<Article>> fetchTopHeadlines({String category = 'general'}) async {
+    return getSampleArticles(category: category);
+  }
+
+  @override
+  Future<List<Article>> searchArticles({required String query}) async {
+    return getSampleArticles()
+        .where((a) => a.title.toLowerCase().contains(query.toLowerCase()))
+        .toList();
+  }
+}
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const NewsApp());
+  testWidgets('NewsApp renders portal masthead, categories, and articles',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    await tester.pumpWidget(NewsApp(newsService: _FakeNewsService()));
+    await tester.pumpAndSettle();
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    // Categories appear in both header navigation and footer links
+    expect(find.text('Utama'), findsAtLeastNWidgets(2));
+    expect(find.text('Bisnis'), findsAtLeastNWidgets(2));
+    expect(find.text('Teknologi'), findsAtLeastNWidgets(2));
+    expect(find.text('Berita Utama'), findsOneWidget);
+    expect(find.text('BERITA TERPOPULER'), findsOneWidget);
+    expect(find.text('Kabar Terbaru Lainnya'), findsOneWidget);
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    // Bookmark the hero article and open Tersimpan tab
+    await tester.tap(find.byTooltip('Simpan berita').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tersimpan (1)'), findsAtLeastNWidgets(1));
+  });
+
+  testWidgets('NewsApp renders cleanly on mobile viewport',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(NewsApp(newsService: _FakeNewsService()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Berita Utama'), findsOneWidget);
+    expect(find.text('SOROTAN LAINNYA'), findsOneWidget);
+  });
+
+  test('Article.fromJson filters removed articles and cleans content suffix',
+      () {
+    final removed = Article.fromJson({
+      'title': '[Removed]',
+      'url': 'https://removed.com',
+    });
+    expect(removed.isValid, isFalse);
+
+    final valid = Article.fromJson({
+      'title': 'Judul Berita',
+      'description': 'Ringkasan',
+      'content': 'Isi berita lengkap [+1234 chars]',
+      'url': 'https://example.com/news',
+      'source': {'name': 'Media'},
+    });
+    expect(valid.isValid, isTrue);
+    expect(valid.cleanContent, 'Isi berita lengkap');
   });
 }
